@@ -221,9 +221,21 @@ def main():
         qual.append(quality(center, raw, items) | {"current": len(cur)})
         src.append({"c": center, "pk": pk, "title": title, "rows": len(raw),
                     "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
+    # 같은 기관의 강좌 설명 데이터(15147992): 센터·종목별 쉬운 설명
+    alias = {"올림픽공원스포츠센터": "올림픽스포츠센터", "올림픽테니스장": "올림픽스포츠센터"}
+    if local:
+        b = open(f"{local}/{EXTRA['강좌설명']}_1.bin", "rb").read()
+    else:
+        b, _ = download(EXTRA["강좌설명"])
+    desc = {}
+    for r in rows(b):
+        c = alias.get(g(r, "스포츠센터"), g(r, "스포츠센터"))
+        desc.setdefault(c, {})[re.sub(r"\s", "", g(r, "강좌명"))] = {"t": g(r, "강좌설명"), "u": g(r, "링크주소")}
+    src.append({"c": "강좌 설명(4곳 공통)", "pk": EXTRA["강좌설명"], "title": "강좌 설명", "rows": sum(len(v) for v in desc.values()),
+                "url": f"https://www.data.go.kr/data/{EXTRA['강좌설명']}/fileData.do"})
     assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
     ym = target_month(today).strftime("%Y-%m")
-    data = {"built": today.isoformat(), "ym": ym, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
+    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
     with open("docs/data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(today, len(allx), [(q["c"], q["current"]) for q in qual])

@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#16202b;--sub:#5a6675;--line:#dde2e8;--acc:#0b6bcb;--acc2:#e8f1fb;--warn:#b54708;--warnbg:#fef3e6;--ok:#127a3e;--h0:#eef3f8;--h1:#cfe0f3;--h2:#93bde6;--h3:#4d8fd1;--h4:#1c5fa6}
 @media (prefers-color-scheme:dark){:root{--bg:#11161c;--card:#1a2129;--ink:#e8edf2;--sub:#9aa7b4;--line:#2c3640;--acc:#5aa9f5;--acc2:#1d2e40;--warn:#f5a25a;--warnbg:#33261a;--ok:#5ccf8a;--h0:#1d252e;--h1:#1f3a56;--h2:#2a5d8f;--h3:#3c84c9;--h4:#79b6f0}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Noto Sans KR",system-ui,sans-serif}
+*{box-sizing:border-box}html.big body{font-size:18px}html.big .meta,html.big .note,html.big .sub{font-size:16px}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Noto Sans KR",system-ui,sans-serif}
 header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 16px}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0 0 6px}
@@ -54,6 +54,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 <button role="tab" aria-selected="false" data-t="heat">시간대 문턱</button>
 <button role="tab" aria-selected="false" data-t="gap">누구에게 닫혀 있나</button>
 <button role="tab" aria-selected="false" data-t="data">데이터·제안</button>
+<button id="big" aria-pressed="false" style="margin-left:auto">글자 크게</button>
 </nav>
 </div></header>
 
@@ -73,7 +74,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 <div><label>센터</label><div class="chips" id="centers"></div></div>
 </div>
 </div>
-<div class="kpis" id="fk"></div>
+<div class="kpis" id="fk" aria-live="polite"></div>
 <div class="sub" style="margin:0 0 8px">할인은 센터 공통 할인율을 일괄 적용한 값이며 종목별 할인 제외·중복 규정은 센터 안내를 따릅니다. 회당 단가 = 월 수강료(할인 적용) ÷ 그 달 수업일 수(확정 요일 기준, 관공서 공휴일·매월 둘째 일요일 정기휴관 제외). 싼 순서로 보여 줍니다.</div>
 <div class="cards" id="list"></div>
 <button class="more" id="more" hidden>더 보기</button>
@@ -137,9 +138,23 @@ function render(){
    <div class="meta">${x.c} · ${esc(x.s)} · ${x.d.map(d=>W[d]).join("")}${x.o.length?"("+x.o.map(d=>W[d]).join("")+")":""} ${hhmm(x.t0)}~${hhmm(x.t1)}${x.slots?` · 개인레슨 ${x.slots}개 시간대`:""}</div>
    <div class="meta">월 ${dc&&x.p?`<s>${won(x.p)}</s> ${won(x.pp)}`:won(x.p)} · ${ym.slice(5)}월 수업 ${x.n_}회 · 정원 ${x.cap??"-"}명</div>
    <div>${x.g.map(g=>`<span class="tag">${g}</span>`).join("")}${x.o.length?`<span class="tag w">괄호 요일은 횟수에서 뺌</span>`:""}${x.a<"2025"?`<span class="tag w">${x.a.slice(0,7)}부터 같은 조건으로 등록</span>`:""}${x.t1-x.t0>180?`<span class="tag">종일 자유이용</span>`:""}</div>
-   <div class="meta"><a href="${esc(x.u)}" target="_blank" rel="noopener">센터 안내·신청</a></div></div>`).join("")||`<div class="card">조건에 맞는 강좌가 없습니다. 이 조건이 바로 <b>문턱</b>입니다. 「누구에게 닫혀 있나」에서 다른 센터와 비교해 보세요.</div>`;
+   ${desc(x)?`<details class="meta"><summary>이 종목은?</summary>${esc(desc(x))}</details>`:""}
+   <div class="meta"><a href="${esc(x.u)}" target="_blank" rel="noopener">센터 안내·신청</a> · <a href="#" data-ics="${items.indexOf(x)}">다음 등록일 알림(달력)</a></div></div>`).join("")||`<div class="card">조건에 맞는 강좌가 없습니다. 이 조건이 바로 <b>문턱</b>입니다. 「누구에게 닫혀 있나」에서 다른 센터와 비교해 보세요.</div>`;
   $("#more").hidden=L.length<=shown;
 }
+const desc=x=>((D.desc||{})[x.c]||{})[x.s.replace(/\s/g,"")]?.t||"";
+// 센터 등록 일정(각 센터 이용안내, 2026-11 확인): 기존회원 재등록 시작일, 신규회원 등록 시작일
+const REG={"올림픽수영장":[20,27],"올림픽스포츠센터":[20,27],"일산올림픽스포츠센터":[20,25],"분당올림픽스포츠센터":[20,27]};
+function ics(x){
+  const now=new Date(), ev=[], p=n=>String(n).padStart(2,"0");
+  for(let k=0;k<2&&ev.length<2;k++){const y=now.getFullYear(), m=now.getMonth()+k;
+    REG[x.c].forEach((d,i)=>{const t=new Date(y,m,d); if(t>=new Date(now.getFullYear(),now.getMonth(),now.getDate())&&ev.length<2) ev.push([t,i?"신규회원 등록 시작":"기존회원 재등록 시작"]);});}
+  const body=ev.map(([t,w],i)=>{const ds=`${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}`;
+    return ["BEGIN:VEVENT",`UID:${ds}-${i}-${Math.random().toString(36).slice(2)}@sports-class-map`,`DTSTAMP:${ds}T000000`,`DTSTART;VALUE=DATE:${ds}`,
+    `SUMMARY:[${x.c}] ${w} - ${x.n.replace(/[,;\\]/g," ")}`,`DESCRIPTION:${x.d.map(d=>W[d]).join("")} ${hhmm(x.t0)}~${hhmm(x.t1)} 월 ${x.p??"-"}원. 선착순이며 정확한 일정은 센터 공지를 확인하세요.`,
+    `URL:${x.u}`,"BEGIN:VALARM","TRIGGER:-PT15H","ACTION:DISPLAY","DESCRIPTION:강좌 등록일","END:VALARM","END:VEVENT"].join("\r\n");}).join("\r\n");
+  const blob=new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//sports-class-map//KO\r\n${body}\r\nEND:VCALENDAR\r\n`],{type:"text/calendar"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="강좌등록일.ics"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 function heat(){
@@ -157,7 +172,7 @@ function heat(){
 }
 
 function gap(){
-  const ym=$("#month").value, L=items.filter(x=>inMonth(x,ym)), C=D.src.map(s=>s.c);
+  const ym=$("#month").value, L=items.filter(x=>inMonth(x,ym)), C=D.q.map(q=>q.c);
   const cell=(c,g)=>{const X=L.filter(x=>x.c==c&&x.g.includes(g)); X.forEach(x=>{x.n_=monthDays(ym,x.d);x.u_=x.p&&x.n_?x.p/x.n_:null;});
     return {n:X.length,cap:X.reduce((s,x)=>s+(x.cap||0),0),u:median(X.map(x=>x.u_).filter(Boolean))};};
   $("#gt").innerHTML="<tr><th>센터</th>"+GROUPS.map(g=>`<th>${g}</th>`).join("")+"</tr>"+C.map(c=>`<tr><td>${c}</td>${GROUPS.map(g=>{const v=cell(c,g);return `<td style="${v.n?"":"color:var(--warn);font-weight:600"}">${v.n?`${v.n}개<br><span class="note">${v.cap.toLocaleString()}명 · ${v.u?won(Math.round(v.u)):"-"}</span>`:"0"}</td>`}).join("")}</tr>`).join("");
@@ -171,12 +186,12 @@ function gap(){
    F.push([true,`어르신 강좌 ${S.length}개 가운데 <b>${free}개</b>는 강습 없는 자유수영·자유이용입니다. 배우는 강좌는 ${S.length-free}개입니다.`]);}
   const ad=L.filter(x=>x.g.includes("성인")&&x.t1-x.t0<=180); let all=0,ev=0; ad.forEach(x=>x.d.forEach(d=>{all+=x.cap||0; if(d<5&&x.t0>=1080) ev+=x.cap||0;}));
   F.push([false,`성인 강좌(3시간 이하) 요일별 정원 가운데 <b>평일 18시 이후</b>에 시작하는 몫: <b>${all?Math.round(ev/all*100):0}%</b>. 퇴근 후 자리가 얼마나 되는지 「시간대 문턱」에서 센터별로 볼 수 있습니다.`]);
-  C.forEach(c=>{const X=L.filter(x=>x.c==c&&x.p&&x.d.length); X.forEach(x=>{x.n_=monthDays(ym,x.d);}); const u=median(X.map(x=>x.p/x.n_).filter(isFinite)); if(u) F.push([false,`${c} 회당 단가 중앙값 <b>${won(Math.round(u))}</b> (${X.length}개 강좌)`]);});
+  C.forEach(c=>{const X=L.filter(x=>x.c==c&&x.p&&x.d.length); X.forEach(x=>{x.n_=monthDays(ym,x.d);}); const u=median(X.map(x=>x.p/x.n_).filter(isFinite)); if(u) F.push([false,`${c} 회당 단가 중앙값 <b>${won(Math.round(u))}</b> (금액이 공개된 ${X.length}개 강좌 기준)`]);});
   $("#finds").innerHTML=F.map(([w,t])=>`<div class="find${w?" w":""}">${t}</div>`).join("");
 }
 
 function dataTab(){
-  $("#st").innerHTML="<tr><th>센터</th><th>공공데이터포털 번호</th><th>원본 행 수</th><th>지금 유효 강좌</th></tr>"+D.src.map((s,i)=>`<tr><td>${s.c}</td><td><a href="${s.url}" target="_blank" rel="noopener">${s.pk}</a></td><td>${s.rows.toLocaleString()}</td><td>${D.q[i].current.toLocaleString()}</td></tr>`).join("");
+  $("#st").innerHTML="<tr><th>데이터</th><th>공공데이터포털 번호</th><th>원본 행 수</th><th>이번 달 유효 강좌</th></tr>"+D.src.map(s=>{const q=D.q.find(q=>q.c==s.c);return `<tr><td>${s.c}${q?" 강좌정보":""}</td><td><a href="${s.url}" target="_blank" rel="noopener">${s.pk}</a></td><td>${s.rows.toLocaleString()}</td><td>${q?q.current.toLocaleString():"설명 연결"}</td></tr>`}).join("");
   $("#qt").innerHTML="<tr><th>센터</th><th>칸 이름(요일·대상·금액)</th><th>종료일 9999 행</th><th>대상 칸 빈 행</th><th>금액 빈 행</th><th>강좌명에만 「폐강」 표시</th></tr>"+D.q.map(q=>{const k=q.cols.filter(c=>/요일|강습반|수강대상|금액/.test(c)).join(" · ");return `<tr><td>${q.c}</td><td>${k}</td><td>${q.open_end.toLocaleString()}</td><td>${q.no_target.toLocaleString()}</td><td>${q.no_price.toLocaleString()}</td><td>${(q.closed||0).toLocaleString()}</td></tr>`}).join("");
   $("#prop").innerHTML=[
    "강좌별 <b>잔여 인원</b>: 센터 홈페이지 실시간 등록현황에는 있지만 공공데이터로는 열려 있지 않아, 정원만으로는 실제로 들어갈 수 있는지 알 수 없습니다.",
@@ -194,12 +209,14 @@ fetch("data.json").then(r=>r.json()).then(d=>{D=d; items=d.items;
   $("#month").innerHTML=`<option value="${d.ym}">${d.ym.replace("-","년 ")}월 시간표</option>`;
   const sp=[...new Set(items.map(x=>x.s))].sort((a,b)=>items.filter(x=>x.s==b).length-items.filter(x=>x.s==a).length);
   for(const id of ["#sport","#hs"]) $(id).innerHTML+=sp.map(s=>`<option>${esc(s)}</option>`).join("");
-  $("#centers").innerHTML=d.src.map(s=>`<label><input type="checkbox" value="${s.c}" checked>${s.c.replace("올림픽스포츠센터","").replace("올림픽","올림픽")||s.c}</label>`).join("");
-  $("#hc").innerHTML+=d.src.map(s=>`<option>${s.c}</option>`).join("");
+  $("#centers").innerHTML=d.q.map(s=>`<label><input type="checkbox" value="${s.c}" checked>${s.c.replace("올림픽스포츠센터","").replace("올림픽","올림픽")||s.c}</label>`).join("");
+  $("#hc").innerHTML+=d.q.map(s=>`<option>${s.c}</option>`).join("");
   document.querySelectorAll("#find select,#find input").forEach(e=>e.addEventListener("input",()=>{shown=30;render();}));
   $("#more").onclick=()=>{shown+=30;render();};
+  $("#list").addEventListener("click",e=>{const i=e.target.dataset.ics; if(i!=null){e.preventDefault(); ics(items[+i]);}});
+  $("#big").onclick=()=>{const on=document.documentElement.classList.toggle("big"); $("#big").setAttribute("aria-pressed",on);};
   document.querySelectorAll("#heat select").forEach(e=>e.addEventListener("input",heat));
-  document.querySelectorAll("nav button").forEach(bt=>bt.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x==bt));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==bt.dataset.t));});
+  document.querySelectorAll("nav button[data-t]").forEach(bt=>bt.onclick=()=>{document.querySelectorAll("nav button[data-t]").forEach(x=>x.setAttribute("aria-selected",x==bt));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==bt.dataset.t));});
   render();heat();gap();dataTab();
 }).catch(e=>{document.querySelector("main").innerHTML=`<div class="panel">데이터를 불러오지 못했습니다: ${e}</div>`});
 </script>
