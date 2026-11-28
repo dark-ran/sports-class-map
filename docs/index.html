@@ -22,7 +22,7 @@ section{display:none;padding:18px 0 40px}section.on{display:block}
 .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 label{display:block;font-size:14px;color:var(--ink);font-weight:600;margin-bottom:4px}
 .guide{margin:0 0 10px;font-size:15px}
-@media (max-width:600px){.filters{grid-template-columns:1fr 1fr;gap:8px}.filters>div:last-child{grid-column:1/-1}}
+@media (max-width:600px){.filters{grid-template-columns:1fr 1fr;gap:8px}.filters>div:last-child{grid-column:1/-1}nav{flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap;padding:7px 11px;flex:0 0 auto}select{font-size:14px;padding:6px}header{padding:12px 0}}
 select,input[type=range]{width:100%}select{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{display:inline-flex;align-items:center;gap:4px;margin:0;color:var(--ink);font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
@@ -62,7 +62,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 
 <main class="wrap">
 <section id="find" class="on">
-<p class="guide">① <b>나는</b>과 ② <b>갈 수 있는 때</b>를 고르면 4개 센터에서 맞는 강좌가 <b>한 번 수업 가격(회당 단가)</b>이 싼 순서로 아래에 나옵니다.</p>
+<p class="guide">① <b>「나는」</b>과 ② <b>「갈 수 있는 때」</b>를 고르면 4개 센터에서 맞는 강좌가 <b>한 번 수업 가격(회당 단가)</b>이 싼 순서로 아래에 나옵니다.</p>
 <div class="panel">
 <div class="filters">
 <div><label for="who">나는</label><select id="who">
@@ -221,7 +221,7 @@ function dataTab(){
 const SNAP=(new URLSearchParams(location.search).get("snap")||"").replace(/[^0-9]/g,"");
 fetch(SNAP?`snapshots/${SNAP}.json`:"data.json").then(r=>{if(!r.ok) throw new Error(r.status); return r.json();}).then(d=>{D=d; items=d.items;
   $("#built").textContent=SNAP?`(고정본: ${d.built} 데이터 · 최신 데이터는 주소에서 ?snap 빼고 열기)`:`(데이터 갱신 ${d.built})`;
-  $("#month").innerHTML=`<option value="${d.ym}">${d.ym.replace("-","년 ")}월 시간표</option>`;
+  $("#month").innerHTML=`<option value="${d.ym}">${d.ym.replace("-","년 ")}월</option>`;
   const sp=[...new Set(items.map(x=>x.s))].sort((a,b)=>items.filter(x=>x.s==b).length-items.filter(x=>x.s==a).length);
   for(const id of ["#sport","#hs"]) $(id).innerHTML+=sp.map(s=>`<option>${esc(s)}</option>`).join("");
   $("#centers").innerHTML=d.q.map(s=>`<label><input type="checkbox" value="${s.c}" checked>${s.c.replace("올림픽스포츠센터","").replace("올림픽","올림픽")||s.c}</label>`).join("");
