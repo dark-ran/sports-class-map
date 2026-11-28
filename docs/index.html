@@ -215,8 +215,9 @@ function dataTab(){
   ].map(t=>`<li>${t}</li>`).join("");
 }
 
-fetch("data.json").then(r=>r.json()).then(d=>{D=d; items=d.items;
-  $("#built").textContent=`(데이터 갱신 ${d.built})`;
+const SNAP=(new URLSearchParams(location.search).get("snap")||"").replace(/[^0-9]/g,"");
+fetch(SNAP?`snapshots/${SNAP}.json`:"data.json").then(r=>{if(!r.ok) throw new Error(r.status); return r.json();}).then(d=>{D=d; items=d.items;
+  $("#built").textContent=SNAP?`(고정본: ${d.built} 데이터 · 최신 데이터는 주소에서 ?snap 빼고 열기)`:`(데이터 갱신 ${d.built})`;
   $("#month").innerHTML=`<option value="${d.ym}">${d.ym.replace("-","년 ")}월 시간표</option>`;
   const sp=[...new Set(items.map(x=>x.s))].sort((a,b)=>items.filter(x=>x.s==b).length-items.filter(x=>x.s==a).length);
   for(const id of ["#sport","#hs"]) $(id).innerHTML+=sp.map(s=>`<option>${esc(s)}</option>`).join("");
