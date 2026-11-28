@@ -165,8 +165,10 @@ function gap(){
   const F=[], cnt=g=>L.filter(x=>x.g.includes(g)).length;
   F.push([cnt("장애인")==0,`장애인·재활 대상으로 표시된 강좌: <b>${cnt("장애인")}개</b> (전체 ${L.length.toLocaleString()}개 중). 실제로 없는지, 데이터에 표시만 없는지는 공개 데이터로 알 수 없습니다.`]);
   F.push([true,`어르신 대상 강좌 <b>${cnt("어르신")}개</b>, 어린이·유아 대상 <b>${cnt("어린이")}개</b>, 성인 대상 <b>${cnt("성인")}개</b>.`]);
-  const ad=L.filter(x=>x.g.includes("성인")); let all=0,ev=0; ad.forEach(x=>x.d.forEach(d=>{all+=x.cap||0; if(d<5&&x.t0>=1080) ev+=x.cap||0;}));
-  F.push([false,`성인 강좌 정원 가운데 <b>평일 18시 이후</b>에 시작하는 몫: <b>${all?Math.round(ev/all*100):0}%</b>. 퇴근 후 자리가 얼마나 되는지 「시간대 문턱」에서 센터별로 볼 수 있습니다.`]);
+  ["어린이","어르신","여성"].forEach(g=>{const X=L.filter(x=>x.g.includes(g)&&x.d.some(d=>d>=5)), cs=[...new Set(X.map(x=>x.c))];
+    F.push([cs.length<2,`주말에 열리는 ${g} 강좌: <b>${X.length}개</b>${cs.length?` — ${cs.join("·")}에만 있음`:" — 4곳 모두 없음"}. 평일에 시간을 내기 어려운 ${g=="어린이"?"맞벌이 가정":g=="어르신"?"보호자 동행 어르신":"직장 여성"}에게는 이것이 문턱입니다.`]);});
+  const ad=L.filter(x=>x.g.includes("성인")&&x.t1-x.t0<=180); let all=0,ev=0; ad.forEach(x=>x.d.forEach(d=>{all+=x.cap||0; if(d<5&&x.t0>=1080) ev+=x.cap||0;}));
+  F.push([false,`성인 강좌(3시간 이하) 요일별 정원 가운데 <b>평일 18시 이후</b>에 시작하는 몫: <b>${all?Math.round(ev/all*100):0}%</b>. 퇴근 후 자리가 얼마나 되는지 「시간대 문턱」에서 센터별로 볼 수 있습니다.`]);
   C.forEach(c=>{const X=L.filter(x=>x.c==c&&x.p&&x.d.length); X.forEach(x=>{x.n_=monthDays(ym,x.d);}); const u=median(X.map(x=>x.p/x.n_).filter(isFinite)); if(u) F.push([false,`${c} 회당 단가 중앙값 <b>${won(Math.round(u))}</b> (${X.length}개 강좌)`]);});
   $("#finds").innerHTML=F.map(([w,t])=>`<div class="find${w?" w":""}">${t}</div>`).join("");
 }
