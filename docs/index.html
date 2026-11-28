@@ -146,11 +146,17 @@ function render(){
    <div class="meta">${x.c} · ${esc(x.s)} · ${x.d.map(d=>W[d]).join("")}${x.o.length?"("+x.o.map(d=>W[d]).join("")+")":""} ${hhmm(x.t0)}~${hhmm(x.t1)}${x.slots?` · 개인레슨 ${x.slots}개 시간대`:""}</div>
    <div class="meta">월 ${dc&&x.p?`<s>${won(x.p)}</s> ${won(x.pp)}`:won(x.p)} · ${x.k?`강좌명에 적힌 ${x.k}회`:`${ym.slice(5)}월 수업 ${x.n_}회`} · 정원 ${x.cap??"-"}명</div>
    <div>${x.g.map(g=>`<span class="tag">${g}</span>`).join("")}${x.o.length?`<span class="tag w">괄호 요일은 횟수에서 뺌</span>`:""}${$("#who").value=="장애인"&&((D.dis||{})[x.c]?.self||[]).some(t=>x.s.includes(t))?`<span class="tag">장애인스포츠강좌이용권 가맹 종목</span>`:""}${x.a<"2025"&&x.a>="2010"?`<span class="tag w">${x.a.slice(0,7)}부터 같은 조건으로 등록</span>`:""}${x.t1-x.t0>180?`<span class="tag">종일 자유이용</span>`:""}${parkN(x)>=10?`<span class="tag w">이 시각 올림픽공원 주차 혼잡·만차 기록 ${parkN(x)}건</span>`:""}</div>
+   ${alts(x,ym).length?`<div class="meta">덜 붐비는 시간대 같은 종목: ${alts(x,ym).map(y=>`${y.c==x.c?"같은 센터":esc(y.c)} ${y.d.map(d=>W[d]).join("")} ${hhmm(y.t0)}`).join(" · ")}</div>`:""}
    ${desc(x)?`<details class="meta"><summary>이 종목은?</summary>${esc(desc(x))}</details>`:""}
    <div class="meta"><a href="${esc(/^https?:\/\//.test(x.u)?x.u:"https://www.ksponco.or.kr/sports/")}" target="_blank" rel="noopener">센터 안내·신청</a> · <a href="#" data-ics="${items.indexOf(x)}">다음 등록일 알림(달력)</a></div></div>`).join("")||`<div class="card">조건에 맞는 강좌가 없습니다. 이 조건이 바로 <b>문턱</b>입니다. 「누구에게 닫혀 있나」에서 다른 센터와 비교해 보세요.</div>`;
   $("#more").hidden=L.length<=shown;
 }
 const parkN=x=>{const P=D.park; if(!P||!(D.parkc||[]).includes(x.c)) return 0; const h=Math.floor(x.t0/60); return Math.max(0,...x.d.map(d=>P.grid[d][h]||0));};
+// 분산 안내: 주차 혼잡 시각 강좌에 같은 종목·같은 대상의 덜 붐비는 시간대 반을 붙인다(주차 기록 5건 미만 또는 공원 밖 센터)
+const alts=(x,ym)=>{ if(parkN(x)<10||x.t1-x.t0>180) return [];
+  const G=x.g.filter(g=>g!="장애인");
+  return items.filter(y=>y!==x&&y.s==x.s&&inMonth(y,ym)&&y.t1-y.t0<=180&&parkN(y)<5&&y.g.some(g=>G.includes(g)))
+    .sort((a,b)=>(a.c==x.c?0:1)-(b.c==x.c?0:1)||Math.abs(a.t0-x.t0)-Math.abs(b.t0-x.t0)).slice(0,2);};
 const desc=x=>((D.desc||{})[x.c]||{})[x.s.replace(/\s/g,"")]?.t||"";
 // 센터 등록 일정(각 센터 이용안내, 2026-11 확인): 기존회원 재등록 시작일, 신규회원 등록 시작일
 const REG={"올림픽수영장":[20,27],"올림픽스포츠센터":[20,27],"일산올림픽스포츠센터":[20,25],"분당올림픽스포츠센터":[20,27]};
@@ -202,6 +208,8 @@ function gap(){
     const PL=L.filter(x=>(D.parkc||[]).includes(x.c)&&x.t1-x.t0<=180&&x.d.some(d=>d>=5)&&x.t0>=600&&x.t0<1020), kid=PL.filter(x=>x.g.includes("어린이")).length;
     const m=+D.ym.slice(5), mv=P.month[m]; 
     F.push([wk/P.n>=.5,`올림픽공원 주차장 혼잡·만차 기록 ${P.n}건 가운데 <b>${Math.round(wk/P.n*100)}%</b>가 토·일 10~16시에 몰려 있습니다. 같은 시간대에 시작하는 올림픽수영장·올림픽스포츠센터 강좌는 <b>${PL.length}개</b>(어린이 ${kid}개)로, 이용자에게 대중교통·다른 시간대를 함께 안내할 근거가 됩니다.${mv?` ${m}월 올림픽공원 월 주차대수는 ${P.years[0]}~${P.years.at(-1)}년 평균 ${mv.toLocaleString()}대(월평균 ${P.avg.toLocaleString()}대의 ${Math.round(mv/P.avg*100)}%)입니다.`:""}`]);}}
+  {const C2=L.filter(x=>parkN(x)>=10&&x.t1-x.t0<=180), A2=C2.filter(x=>alts(x,D.ym).length);
+   if(C2.length) F.push([false,`주차 혼잡·만차 기록이 10건 이상인 시각에 시작하는 올림픽공원 두 센터 강좌 <b>${C2.length}개</b> 가운데 <b>${A2.length}개</b>는 같은 종목·같은 대상의 덜 붐비는 시간대 반이 있어 카드에 함께 안내합니다.`]);}
   F.push([true,`어르신 대상 강좌 <b>${cnt("어르신")}개</b>, 어린이·유아 대상 <b>${cnt("어린이")}개</b>, 성인 대상 <b>${cnt("성인")}개</b>.`]);
   ["어린이","여성"].forEach(g=>{const X=L.filter(x=>x.g.includes(g)&&x.d.some(d=>d>=5)), per=C.map(c=>[c,X.filter(x=>x.c==c).length]), zero=per.filter(p=>!p[1]).map(p=>p[0]);
     F.push([zero.length>0,`토·일이 확정 요일인 ${g} 강좌: <b>${X.length}개</b> (${per.map(([c,n])=>`${c} ${n}`).join(" · ")}). ${zero.map(c=>{const o=L.filter(x=>x.c==c&&x.g.includes(g)&&x.o.some(d=>d>=5)).length;return `<b>${c}</b>에는 토·일이 확정 요일인 ${g} 강좌가 없습니다${o?`(요일 칸에 괄호로 「(토)」가 적힌 강좌 ${o}개는 토요일 수업 여부를 데이터로 알 수 없어 제외)`:""}.`}).join(" ")}`]);});
