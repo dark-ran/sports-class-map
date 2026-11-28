@@ -159,7 +159,7 @@ function ics(x){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="강좌등록일.ics"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function disPanel(cs){
   const K=D.dis||{};
-  $("#dispanel").innerHTML=`<h3>장애인 이용 안내</h3><p class="note" style="margin-top:0">강좌정보 데이터에는 장애인 대상으로 표시된 강좌가 없습니다. 아래 목록은 모든 강좌를 장애인 할인(50%)을 적용한 금액으로 보여 줍니다(할인 칸에서 바꿀 수 있음). 장애인스포츠강좌이용권 가맹 여부와 가까운 시설은 대한장애인체육회 공공데이터(가맹점 현황 2023-11-16, 전용체육시설 2022-10-23 기준)에서 가져왔습니다.</p>`+
+  $("#dispanel").innerHTML=`<h3>장애인 이용 안내</h3><p class="note" style="margin-top:0">강좌정보 데이터에는 장애인 대상으로 표시된 강좌가 없습니다. 아래 목록은 모든 강좌를 장애인 할인(50%)을 적용한 금액으로 보여 줍니다(할인 칸에서 바꿀 수 있음). 장애인스포츠강좌이용권 가맹 여부와 가까운 시설은 대한장애인체육회 공공데이터(가맹점 현황 2023-11-16, 전용체육시설 2022-10-23 기준)에서 가져왔습니다. 기준일이 지난 자료라 방문 전에 시설에 전화로 확인하세요.</p>`+
    cs.map(c=>{const v=K[c]||{self:[],near:[]};return `<div class="find${v.self.length?"":" w"}"><b>${c}</b>: ${v.self.length?`장애인스포츠강좌이용권 가맹 등록(${v.self.join("·")})`:"장애인스포츠강좌이용권 가맹점 목록에 없음"}
    ${v.near.length?`<div class="meta">같은 생활권의 장애인 이용 시설: ${v.near.map(x=>`${esc(x.n)}<span class="tag">${esc(x.k)}</span>${x.t?` ☎ ${esc(x.t)}`:""}`).join(" · ")}</div>`:""}</div>`}).join("");}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
