@@ -92,8 +92,27 @@ def parse_days(s):
     return sorted(set(fixed)), sorted(set(opt))
 
 
-def groups(target, name):
-    """대상 칸과 강좌명에서 이용자 묶음을 뽑는다(여러 개 가능)."""
+def age_groups(name, year):
+    """강좌명의 나이 표기(6세, 3학년, 19~14년생, 13세이상)를 나이대 묶음으로 바꾼다."""
+    out, ages = set(), []
+    for a in re.findall(r"(\d{1,2})\s*세(?!\s*이상)", name): ages.append(int(a))
+    for a in re.findall(r"(\d{1,2})\s*세\s*이상", name): ages += [int(a), 19]
+    if re.search(r"초등|\d\s*학년", name) and not re.search(r"중학|고등|중\d|고\d", name): ages.append(9)
+    for a, b in re.findall(r"(\d{2})\s*년생?\s*[~-]\s*(\d{2})\s*년생", name) + re.findall(r"\((\d{2})\s*[~-]\s*(\d{2})\s*년생", name):
+        ages += [year - (2000 + int(a)), year - (2000 + int(b))]
+    m = re.search(r"(\d{2})\s*년생\s*이상|\((\d{2})년생\)", name)
+    if m and not ages:
+        ages += [year - (2000 + int(m[1] or m[2])), 19]
+    for a in ages:
+        if 0 < a <= 12: out.add("어린이")
+        elif 13 <= a <= 18: out.add("청소년")
+        elif a >= 19: out.add("성인")
+    if len(ages) >= 2 and min(ages) <= 12 and max(ages) >= 19: out.add("청소년")  # 범위가 걸치면 사이 묶음도
+    return out
+
+
+def groups(target, name, year=2026):
+    """대상 칸과 강좌명에서 이용자 묶음을 뽑는다(여러 개 가능). 강좌명의 나이 표기가 있으면 대상 칸보다 우선."""
     s = f"{target} {name}"
     out = set()
     if re.search(r"실버|어르신|시니어|노인|경로|효도|6[05]세 ?이상", s): out.add("어르신")
@@ -102,6 +121,9 @@ def groups(target, name):
     if re.search(r"여성|주부|여자|\(여\)", s): out.add("여성")
     if re.search(r"성인|전체", target) or not target: out.add("성인")
     if re.search(r"장애|재활|휠체어|발달", s): out.add("장애인")
+    ag = age_groups(name, year) if "어르신" not in out else set()
+    if ag:
+        out = (out - {"성인", "청소년", "어린이"}) | ag
     return sorted(out)
 
 
@@ -130,7 +152,7 @@ def normalize(center, raw):
             "t0": t[0], "t1": t[1], "d": fixed, "o": opt,
             "cap": int(cap) if cap.isdigit() else None,
             "p": int(price) if price.isdigit() else None,
-            "tg": target, "g": groups(target, name),
+            "tg": target, "g": groups(target, name, int(a[:4]) if a[:4].isdigit() and a[:4] < "9999" else 2026),
             "a": a, "b": b,
             "u": g(r, "링크주소") or SIGNUP[center],
         })

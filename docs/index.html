@@ -189,8 +189,8 @@ function gap(){
   {const K=D.dis||{}, on=Object.keys(K).filter(c=>K[c].self.length);
    F.push([false,`장애인스포츠강좌이용권 가맹점 현황(대한장애인체육회)에 가맹 시설로 올라 있는 곳: <b>${on.map(c=>`${c}(${K[c].self.join("·")})`).join(", ")||"없음"}</b>. 강좌정보 데이터에는 이 정보가 없어, 어떤 강좌에 이용권을 쓸 수 있는지는 알 수 없습니다.`]);}
   F.push([true,`어르신 대상 강좌 <b>${cnt("어르신")}개</b>, 어린이·유아 대상 <b>${cnt("어린이")}개</b>, 성인 대상 <b>${cnt("성인")}개</b>.`]);
-  ["어린이","여성"].forEach(g=>{const X=L.filter(x=>x.g.includes(g)&&x.d.some(d=>d>=5)), cs=[...new Set(X.map(x=>x.c))];
-    F.push([cs.length<2,`주말에 열리는 ${g} 강좌: <b>${X.length}개</b>${cs.length?` — ${cs.join("·")}에만 있음`:" — 4곳 모두 없음"}. 평일에 시간을 내기 어려운 ${g=="어린이"?"맞벌이 가정":"직장 여성"}에게는 이것이 문턱입니다.`]);});
+  ["어린이","여성"].forEach(g=>{const X=L.filter(x=>x.g.includes(g)&&x.d.some(d=>d>=5)), per=C.map(c=>[c,X.filter(x=>x.c==c).length]), zero=per.filter(p=>!p[1]).map(p=>p[0]);
+    F.push([zero.length>0,`토·일이 확정 요일인 ${g} 강좌: <b>${X.length}개</b> (${per.map(([c,n])=>`${c.replace("올림픽스포츠센터","").replace("일산","일산").replace("분당","분당")||c} ${n}`).join(" · ")}). ${zero.map(c=>{const o=L.filter(x=>x.c==c&&x.g.includes(g)&&x.o.some(d=>d>=5)).length;return `<b>${c}</b>에는 토·일이 확정 요일인 ${g} 강좌가 없습니다${o?`(요일 칸에 괄호로 「(토)」가 적힌 강좌 ${o}개는 토요일 수업 여부를 데이터로 알 수 없어 제외)`:""}.`}).join(" ")}`]);});
   {const S=L.filter(x=>x.g.includes("어르신")), free=S.filter(x=>/자유/.test(x.n)).length;
    F.push([true,`어르신 강좌 ${S.length}개 가운데 <b>${free}개</b>는 강습 없는 자유수영·자유이용입니다. 배우는 강좌는 ${S.length-free}개입니다.`]);}
   const ad=L.filter(x=>x.g.includes("성인")&&x.t1-x.t0<=180); let all=0,ev=0; ad.forEach(x=>x.d.forEach(d=>{all+=x.cap||0; if(d<5&&x.t0>=1080) ev+=x.cap||0;}));
@@ -210,6 +210,7 @@ function dataTab(){
    "<b>4개 센터 공통 칸 구조</b>: 같은 내용이 요일/수강요일, 강좌금액/수강금액/금액처럼 다른 이름으로 공개됩니다.",
    "<b>강좌 상태 칸(운영·폐강·마감)</b>: 폐강 여부가 강좌명 앞에 「폐강」이라고 적혀 있을 뿐이라, 이 페이지는 강좌명 낱말로 걸러 냅니다.",
    "<b>종강 강좌의 종료일 정리</b>: 끝난 강좌도 종료일이 9999-12-31로 남아 있어 현재 강좌를 가려내기 어렵습니다.",
+   "<b>괄호 요일의 뜻</b>: 「월,수,금,(토)」처럼 괄호로 적힌 요일이 격주 수업인지, 자유수영 이용일인지 데이터에 설명이 없습니다.",
    "<b>휴강일 데이터</b>: 정기휴관(둘째 일요일)과 공휴일 강습 여부가 월별 공지 글로만 있어, 이 페이지는 관공서 공휴일·둘째 일요일을 빼는 규칙으로 계산합니다."
   ].map(t=>`<li>${t}</li>`).join("");
 }
