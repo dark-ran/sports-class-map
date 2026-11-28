@@ -147,7 +147,10 @@ def normalize(center, raw):
         cap = g(r, "정원")
         name = re.sub(r"\s+", " ", g(r, "강좌명"))
         target = g(r, "강습반", "수강대상")
+        # 횟수가 정해진 강좌(특강 6회, 월4회, 개인4회+그룹8회): 달력 대신 적힌 횟수로 단가를 낸다. 주N회는 요일 칸으로 셈
+        k = sum(int(n) for n in re.findall(r"(?<!주)(\d{1,2})\s*회", name)) if not re.search(r"주\s*\d\s*회", name) else 0
         out.append({
+            "k": k or None,
             "c": center, "s": g(r, "강좌코드명", "종목") or "기타", "n": name,
             "t0": t[0], "t1": t[1], "d": fixed, "o": opt,
             "cap": int(cap) if cap.isdigit() else None,
