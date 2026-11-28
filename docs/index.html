@@ -74,7 +74,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 <div><label for="disc">할인(센터 공통 기준)</label><select id="disc">
 <option value="0">해당 없음(정가)</option><option value="0.5">장애인·국가보훈·기초생활수급자 50%</option><option value="0.3">다자녀(2자녀) 30%</option><option value="0.5">다자녀(3자녀 이상) 50%</option><option value="0.3">체육인 우대카드 30%</option></select></div>
 <div><label for="budget">월 예산 <b id="bv"></b></label><input id="budget" type="range" min="20000" max="400000" step="10000" value="400000"></div>
-<div><label>센터</label><div class="chips" id="centers"></div></div>
+<div><label>센터</label><div class="chips" id="centers"></div><label class="chips" style="margin-top:6px;font-weight:400"><span><input type="checkbox" id="holi"> 공휴일에도 수업하는 것으로 계산</span></label></div>
 </div>
 </div>
 <div class="panel" id="dispanel" hidden></div>
@@ -123,7 +123,7 @@ const GROUPS=["성인","여성","청소년","어린이","어르신","장애인"]
 let D, items, shown=30;
 const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 function monthDays(ym,days){ // 그 달 확정 요일의 수업일 수(공휴일 제외)
-  const [y,m]=ym.split("-").map(Number), hol=new Set((D.hol||{})[ym]||[]); let n=0;
+  const [y,m]=ym.split("-").map(Number), hol=new Set(document.querySelector("#holi")?.checked?[]:((D.hol||{})[ym]||[])); let n=0;
   for(let d=1;d<=new Date(y,m,0).getDate();d++){const dt=new Date(y,m-1,d), wd=(dt.getDay()+6)%7, iso=`${ym}-${String(d).padStart(2,"0")}`;
     if(days.includes(wd)&&!hol.has(iso)&&!(wd==6&&d>7&&d<=14)) n++;} // 매월 둘째 일요일 정기휴관
   return n;}
