@@ -1,0 +1,233 @@
+"""공공데이터포털에서 한국체육산업개발 스포츠센터 강좌 파일데이터 4종을 받아 docs/data.json으로 정리한다.
+인증키 없이 동작한다(파일데이터 다운로드). GitHub Actions가 매월 실행한다.
+사용: python3 build.py            (포털에서 새로 받기)
+      python3 build.py --local DIR (DIR/<pk>_1.bin 을 사용)
+"""
+import csv, io, json, re, sys, urllib.request, datetime as dt
+
+SOURCES = {  # 공공데이터포털 파일데이터 번호
+    "올림픽수영장": "15101610",
+    "올림픽스포츠센터": "15110953",
+    "일산올림픽스포츠센터": "15114776",
+    "분당올림픽스포츠센터": "15118652",
+}
+EXTRA = {"종목정보": "15144839", "강좌설명": "15147992"}
+SIGNUP = {  # 센터별 강좌 안내 페이지 (데이터의 링크주소 칸이 비거나 공통 주소인 경우 사용)
+    "올림픽수영장": "https://www.ksponco.or.kr/sports/",
+    "올림픽스포츠센터": "https://www.ksponco.or.kr/sports/",
+    "일산올림픽스포츠센터": "https://www.ksponco.or.kr/sports/",
+    "분당올림픽스포츠센터": "https://www.ksponco.or.kr/sports/",
+}
+UA = {"User-Agent": "Mozilla/5.0"}
+# 관공서 공휴일(확정분). HOLIDAY_KEY가 있으면 한국천문연구원 특일정보 API(공공데이터포털 15012690)로 보는 달·다음 달을 새로 받는다.
+HOLIDAYS = {"2026-12": ["2026-12-25"], "2027-01": ["2027-01-01"]}
+
+
+def http(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+        return r.read()
+
+
+def download(pk):
+    page = http(f"https://www.data.go.kr/data/{pk}/fileData.do").decode("utf-8", "ignore")
+    m = re.search(r"fn_fileDataDown\('(\d+)', '(uddi:[^']+)', '[^']*','(\d+)'", page)
+    if not m:
+        raise RuntimeError(f"{pk}: 다운로드 버튼을 찾지 못함")
+    info = json.loads(http(
+        "https://www.data.go.kr/tcs/dss/selectFileDataDownload.do?recommendDataYn=Y"
+        f"&publicDataPk={m[1]}&publicDataDetailPk={m[2]}&fileDetailSn={m[3]}"))
+    title = re.search(r"<title>([^<|]*)", page)
+    return http(f"https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId={info['atchFileId']}&fileDetailSn={m[3]}"), \
+        (title[1].strip() if title else pk)
+
+
+def rows(b):
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            return list(csv.DictReader(io.StringIO(b.decode(enc))))
+        except UnicodeDecodeError:
+            pass
+    raise RuntimeError("인코딩 판별 실패")
+
+
+def g(r, *keys):
+    for k in keys:
+        v = r.get(k)
+        if v not in (None, ""):
+            return v.strip()
+    return ""
+
+
+DAYS = "월화수목금토일"
+# 일반 시민이 신청할 수 없는 행: 폐강(강좌명에만 표시), 임직원 전용, 학교·단체 위탁
+EXCLUDE = re.compile(r"폐강|임직원|직원전용|단체")
+
+
+def parse_time(s):
+    m = re.match(r"(\d\d):(\d\d)\s*[~-]\s*(\d\d):(\d\d)", s or "")
+    if not m:
+        return None
+    a, b = int(m[1]) * 60 + int(m[2]), int(m[3]) * 60 + int(m[4])
+    return (a, b) if b > a else None
+
+
+def parse_days(s):
+    """'월,수,금,(토)' → 확정 요일 [0,2,4], 괄호 요일 [5]"""
+    fixed, opt = [], []
+    for t in (s or "").split(","):
+        t = t.strip()
+        if not t:
+            continue
+        o = t.startswith("(")
+        d = t.strip("()")
+        if d in DAYS:
+            (opt if o else fixed).append(DAYS.index(d))
+    return sorted(set(fixed)), sorted(set(opt))
+
+
+def groups(target, name):
+    """대상 칸과 강좌명에서 이용자 묶음을 뽑는다(여러 개 가능)."""
+    s = f"{target} {name}"
+    out = set()
+    if re.search(r"실버|어르신|시니어|노인|경로", s): out.add("어르신")
+    if re.search(r"어린이|유아|유치|쥬니어|주니어|키즈|초등|아동", s): out.add("어린이")
+    if "청소년" in s: out.add("청소년")
+    if re.search(r"여성|주부|여자|\(여\)", s): out.add("여성")
+    if re.search(r"성인|전체", target) or not target: out.add("성인")
+    if re.search(r"장애|재활|휠체어|발달", s): out.add("장애인")
+    return sorted(out)
+
+
+def period(r):
+    if r.get("시작종료일자"):
+        a, _, b = r["시작종료일자"].partition("~")
+    else:
+        a, b = g(r, "수강시작일", "시작일"), g(r, "수강종료일", "종료일")
+    return a.strip()[:10], b.strip()[:10]
+
+
+def normalize(center, raw):
+    out = []
+    for r in raw:
+        t = parse_time(g(r, "시작종료시간", "수강시간"))
+        fixed, opt = parse_days(g(r, "요일", "수강요일"))
+        a, b = period(r)
+        if not t or not fixed or not a:
+            continue
+        price = g(r, "강좌금액", "수강금액", "금액")
+        cap = g(r, "정원")
+        name = re.sub(r"\s+", " ", g(r, "강좌명"))
+        target = g(r, "강습반", "수강대상")
+        out.append({
+            "c": center, "s": g(r, "강좌코드명", "종목") or "기타", "n": name,
+            "t0": t[0], "t1": t[1], "d": fixed, "o": opt,
+            "cap": int(cap) if cap.isdigit() else None,
+            "p": int(price) if price.isdigit() else None,
+            "tg": target, "g": groups(target, name),
+            "a": a, "b": b,
+            "u": g(r, "링크주소") or SIGNUP[center],
+        })
+    return out
+
+
+def target_month(today):
+    """센터 재등록이 매월 20일 무렵 시작하므로 20일부터는 다음 달 시간표를 본다."""
+    m0 = today.replace(day=1)
+    return (m0.replace(day=28) + dt.timedelta(days=4)).replace(day=1) if today.day >= 20 else m0
+
+
+def current(items, today):
+    """보는 달에 유효한 강좌만 남기고 같은 강좌(이름·시간·요일)는 최신 등록 1건으로."""
+    m0 = target_month(today)
+    m2 = (m0.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)  # 그 달 말일
+    keep = {}
+    for x in items:
+        if x["a"] > m2.isoformat() or x["b"] < m0.isoformat():
+            continue
+        # 방학특강은 종료일이 9999로 남아 있는 경우가 많아 시작 후 2개월이 지나면 뺀다
+        if re.search(r"방학|방특", x["n"] + x["s"]) and x["a"] < (m0 - dt.timedelta(days=62)).isoformat():
+            continue
+        if EXCLUDE.search(x["n"]):
+            continue
+        k = (x["c"], x["n"], x["t0"], x["t1"], tuple(x["d"]))
+        if k not in keep or keep[k]["a"] < x["a"]:
+            keep[k] = x
+    return list(keep.values())
+
+
+def collapse_slots(items):
+    """20~40분짜리 1~2인 개인 레슨 칸(강사별 시간 슬롯)을 강좌명·요일 단위 1건으로 묶는다."""
+    out, slots = [], {}
+    for x in items:
+        if (x["cap"] or 99) <= 2 and x["t1"] - x["t0"] <= 40:
+            slots.setdefault((x["c"], x["n"], tuple(x["d"])), []).append(x)
+        else:
+            out.append(x)
+    for xs in slots.values():
+        y = dict(min(xs, key=lambda x: x["t0"]))
+        y["t1"] = max(x["t1"] for x in xs)
+        y["slots"] = len(xs)
+        y["cap"] = sum(x["cap"] or 0 for x in xs)
+        y["a"] = max(x["a"] for x in xs)
+        out.append(y)
+    return out
+
+
+def quality(center, raw, items):
+    n = len(raw)
+    open_end = sum(1 for r in raw if period(r)[1].startswith("9999"))
+    no_target = sum(1 for r in raw if not g(r, "강습반", "수강대상"))
+    no_price = sum(1 for r in raw if not g(r, "강좌금액", "수강금액", "금액"))
+    closed = sum(1 for x in items if "폐강" in x["n"])
+    return {"c": center, "rows": n, "closed": closed, "cols": list(raw[0].keys()), "open_end": open_end,
+            "no_target": no_target, "no_price": no_price, "parsed": len(items)}
+
+
+def holidays(months):
+    import os
+    key = os.environ.get("HOLIDAY_KEY")
+    out = {m: HOLIDAYS[m] for m in months if m in HOLIDAYS}
+    if not key:
+        return out
+    for m in months:
+        y, mo = m.split("-")
+        u = ("https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo"
+             f"?serviceKey={key}&solYear={y}&solMonth={mo}&numOfRows=50&_type=json")
+        try:
+            body = json.loads(http(u))["response"]["body"]
+            it = body.get("items") or {}
+            it = it.get("item", []) if isinstance(it, dict) else []
+            it = [it] if isinstance(it, dict) else it
+            out[m] = sorted(f"{str(x['locdate'])[:4]}-{str(x['locdate'])[4:6]}-{str(x['locdate'])[6:]}"
+                            for x in it if x.get("isHoliday") == "Y")
+        except Exception as e:  # API 장애 시 기존 목록 유지
+            print("공휴일 API 실패", m, e)
+    return out
+
+
+def main():
+    local = sys.argv[2] if len(sys.argv) > 2 and sys.argv[1] == "--local" else None
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+    allx, qual, src = [], [], []
+    for center, pk in SOURCES.items():
+        if local:
+            b, title = open(f"{local}/{pk}_1.bin", "rb").read(), pk
+        else:
+            b, title = download(pk)
+        raw = rows(b)
+        items = normalize(center, raw)
+        cur = collapse_slots(current(items, today))
+        allx += cur
+        qual.append(quality(center, raw, items) | {"current": len(cur)})
+        src.append({"c": center, "pk": pk, "title": title, "rows": len(raw),
+                    "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
+    assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
+    ym = target_month(today).strftime("%Y-%m")
+    data = {"built": today.isoformat(), "ym": ym, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
+    with open("docs/data.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    print(today, len(allx), [(q["c"], q["current"]) for q in qual])
+
+
+if __name__ == "__main__":
+    main()
