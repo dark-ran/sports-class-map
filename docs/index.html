@@ -166,8 +166,8 @@ function ics(x){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="강좌등록일.ics"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function disPanel(cs){
   const K=D.dis||{};
-  $("#dispanel").innerHTML=`<h3>장애인 이용 안내</h3><p class="note" style="margin-top:0">강좌정보 데이터에는 장애인 대상으로 표시된 강좌가 없습니다. 아래 목록은 모든 강좌를 장애인 할인(50%)을 적용한 금액으로 보여 줍니다(할인 칸에서 바꿀 수 있음). 장애인스포츠강좌이용권 가맹 여부와 가까운 시설은 대한장애인체육회 공공데이터(가맹점 현황 2023-11-16, 전용체육시설 2022-10-23 기준)에서 가져왔습니다. 기준일이 지난 자료라 방문 전에 시설에 전화로 확인하세요.</p>`+
-   cs.map(c=>{const v=K[c]||{self:[],near:[]};return `<div class="find${v.self.length?"":" w"}"><b>${c}</b>: ${v.self.length?`장애인스포츠강좌이용권 가맹 등록(${v.self.join("·")})`:"장애인스포츠강좌이용권 가맹점 목록에 없음"}
+  $("#dispanel").innerHTML=`<h3>장애인 이용 안내</h3><p class="note" style="margin-top:0">강좌정보 데이터에는 장애인 대상으로 표시된 강좌가 없습니다. 아래 목록은 모든 강좌를 장애인 할인(50%)을 적용한 금액으로 보여 줍니다(할인 칸에서 바꿀 수 있음). 장애인스포츠강좌이용권 등록 여부는 ${esc(D.dism?.src||"")}(공공데이터포털 ${esc(D.dism?.pk||"")}, ${esc(D.dism?.date||"")} 조회), 장애인전용체육시설은 대한장애인체육회 공공데이터(2022-10-23 기준)에서 가져왔습니다. 방문 전에 시설에 확인하세요.</p>`+
+   cs.map(c=>{const v=K[c]||{self:[],near:[]};return `<div class="find${v.self.length?"":" w"}"><b>${c}</b>: ${v.self.length?`장애인스포츠강좌이용권 등록시설(${v.self.join("·")})`:"장애인스포츠강좌이용권 등록시설 목록에 없음"}
    ${v.near.length?`<div class="meta">같은 생활권의 장애인 이용 시설: ${v.near.map(x=>`${esc(x.n)}<span class="tag">${esc(x.k)}</span>${x.t?` ☎ ${esc(x.t)}`:""}`).join(" · ")}</div>`:""}</div>`}).join("");}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
@@ -197,7 +197,7 @@ function gap(){
   const F=[], cnt=g=>L.filter(x=>x.g.includes(g)).length;
   F.push([cnt("장애인")==0,`장애인·재활 대상으로 표시된 강좌: <b>${cnt("장애인")}개</b> (전체 ${L.length.toLocaleString()}개 중). 실제로 없는지, 데이터에 표시만 없는지는 공개 데이터로 알 수 없습니다.`]);
   {const K=D.dis||{}, on=Object.keys(K).filter(c=>K[c].self.length);
-   F.push([false,`장애인스포츠강좌이용권 가맹점 현황(대한장애인체육회)에 가맹 시설로 올라 있는 곳: <b>${on.map(c=>`${c}(${K[c].self.join("·")})`).join(", ")||"없음"}</b>. 강좌정보 데이터에는 이 정보가 없어, 어떤 강좌에 이용권을 쓸 수 있는지는 알 수 없습니다.`]);}
+   F.push([false,`${D.dism?.src||"장애인스포츠강좌이용권 등록시설"} 정보에 올라 있는 곳: <b>${on.length}곳</b> (${on.map(c=>`${c}: ${K[c].self.join("·")}`).join(", ")||"없음"}). 강좌정보 데이터에는 이 정보가 없어, 어떤 강좌에 이용권을 쓸 수 있는지는 알 수 없습니다.`]);}
   {const P=D.park; if(P){let wk=0; P.grid.forEach((r,d)=>r.forEach((v,h)=>{if(d>=5&&h>=10&&h<=16) wk+=v;}));
     const PL=L.filter(x=>(D.parkc||[]).includes(x.c)&&x.t1-x.t0<=180&&x.d.some(d=>d>=5)&&x.t0>=600&&x.t0<1020), kid=PL.filter(x=>x.g.includes("어린이")).length;
     const m=+D.ym.slice(5), mv=P.month[m]; 

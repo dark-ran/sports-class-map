@@ -216,9 +216,42 @@ def quality(center, raw, items):
             "no_target": no_target, "no_price": no_price, "parsed": len(items)}
 
 
-def holidays(months):
+def api_key():
+    """인증키: 환경변수(GitHub secret) → 로컬 공용 파일 순서. 없으면 None(파일데이터만으로 동작)."""
     import os
-    key = os.environ.get("HOLIDAY_KEY")
+    k = os.environ.get("DATA_GO_KR_KEY") or os.environ.get("HOLIDAY_KEY")
+    if not k:
+        try:
+            for line in open(os.path.expanduser("~/.config/api-keys/data_go_kr.env")):
+                if line.startswith("DATA_GO_KR_KEY="):
+                    k = line.split("=", 1)[1].strip()
+        except OSError:
+            pass
+    return k or None
+
+
+def voucher_api(key):
+    """국민체육진흥공단 장애인스포츠강좌이용권 등록시설 정보(15107874) 전체를 가맹점 파일과 같은 칸 이름으로 바꿔 돌려준다."""
+    base = "https://apis.data.go.kr/B551014/SRVC_OD_API_FACIL_MNG_DVOUCHER/TODZ_API_MNG_DVOUCHER_I"
+    out, page = [], 1
+    PUB = re.compile(r"국민체육센터|복지관|시설관리공단|도시공사|곰두리|반다비|구민체육|시민체육|체육회")  # 공공 시설로 볼 이름(재활·PT 등 사설은 제외)
+    while True:
+        j = json.loads(http(f"{base}?serviceKey={key}&pageNo={page}&numOfRows=1000&resultType=json"))
+        body = j["response"]["body"]; it = (body.get("items") or {}).get("item") or []
+        it = [it] if isinstance(it, dict) else it
+        for x in it:
+            nm = (x.get("facil_nm") or "").strip()
+            out.append({"시설명": nm, "주소": f"{x.get('road_addr') or ''} {x.get('faci_daddr') or ''}".strip(),
+                        "시설종목": x.get("main_event_nm") or "", "전화": x.get("res_telno") or "",
+                        "시설구분": "공공" if PUB.search(nm) else "사설"})
+        if page * 1000 >= int(body.get("totalCount", 0)) or not it:
+            break
+        page += 1
+    return out
+
+
+def holidays(months):
+    key = api_key()
     out = {m: HOLIDAYS[m] for m in months if m in HOLIDAYS}
     if not key:
         return out
@@ -293,7 +326,16 @@ def main():
                     "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
     # 장애인 이용 안내: 센터의 바우처 가맹 여부와 같은 생활권의 공공·전용 시설
     get = (lambda pk: open(f"{local}/{pk}_1.bin", "rb").read()) if local else (lambda pk: download(pk)[0])
-    vou, dedi = rows(get(KPC["가맹점"])), rows(get(KPC["전용시설"]))
+    key_ = None if local else api_key()
+    vou = None
+    if key_:
+        try:
+            vou = voucher_api(key_); vsrc = ("국민체육진흥공단 장애인스포츠강좌이용권 등록시설", "15107874", "openapi")
+        except Exception as e:  # API 장애 시 파일데이터로
+            print("등록시설 API 실패, 파일 사용:", e); vou = None
+    if not vou:
+        vou = rows(get(KPC["가맹점"])); vsrc = ("대한장애인체육회 장애인스포츠강좌이용권 가맹점", KPC["가맹점"], "fileData")
+    dedi = rows(get(KPC["전용시설"]))
     dis = {}
     for c, words in AREA.items():
         mine = [r for r in vou if SELF[c].replace(" ", "") in g(r, "시설명").replace(" ", "") and words[0] in g(r, "주소")]
@@ -302,18 +344,18 @@ def main():
             if any(w in g(r, "소재지") for w in words):
                 near.append({"n": g(r, "시설명"), "k": "장애인전용체육시설" + (" · 이용권 가맹" if g(r, "장애인스포츠강좌 바우처시설") == "Y" else ""),
                              "t": g(r, "전화번호"), "a": g(r, "시_도") + " " + g(r, "소재지"), "h": g(r, "홈페이지")})
-        key = lambda n: re.sub(r"시립\)|\s", "", n)
+        key = lambda n: re.sub(r"시립\)?|\s", "", n)
         seen = {key(x["n"]) for x in near}
         for r in vou:
             nm = g(r, "시설명")
             if g(r, "시설구분") == "공공" and all(w in g(r, "주소") for w in words) and key(nm) not in seen and "테스트" not in nm \
                     and SELF[c].replace(" ", "") not in nm.replace(" ", ""):
                 seen.add(key(nm))
-                near.append({"n": nm, "k": f"공공 · 이용권 가맹({g(r, '시설종목')})", "t": g(r, "전화"), "a": g(r, "주소"), "h": ""})
-        dis[c] = {"self": [g(r, "시설종목") for r in mine], "near": near[:8]}
-    for k, pk in KPC.items():
-        src.append({"c": f"대한장애인체육회 {('장애인스포츠강좌이용권 가맹점' if k == '가맹점' else '장애인전용체육시설')}", "pk": pk,
-                    "title": k, "rows": len(vou if k == "가맹점" else dedi), "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
+                near.append({"n": nm, "k": f"이용권 등록 공공시설({g(r, '시설종목')})", "t": g(r, "전화"), "a": g(r, "주소"), "h": ""})
+        dis[c] = {"self": sorted({g(r, "시설종목") for r in mine}), "near": near[:8]}
+    src.append({"c": vsrc[0], "pk": vsrc[1], "title": "가맹", "rows": len(vou), "url": f"https://www.data.go.kr/data/{vsrc[1]}/{vsrc[2]}.do"})
+    src.append({"c": "대한장애인체육회 장애인전용체육시설", "pk": KPC["전용시설"], "title": "전용시설", "rows": len(dedi),
+                "url": f"https://www.data.go.kr/data/{KPC['전용시설']}/fileData.do"})
     assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
     ym = target_month(today).strftime("%Y-%m")
     try:  # 원본 형식이 바뀌어 강좌가 크게 줄면 공개하지 않는다(직전 갱신의 절반 미만)
@@ -321,7 +363,7 @@ def main():
     except (OSError, ValueError, KeyError):
         prev = 0
     assert len(allx) >= prev / 2, f"유효 강좌가 직전 {prev}개의 절반 미만({len(allx)}) — 원본 형식 변경 확인"
-    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "park": park, "parkc": PARK, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
+    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "dism": {"src": vsrc[0], "pk": vsrc[1], "date": today.isoformat() if vsrc[2] == "openapi" else "2023-11-16"}, "park": park, "parkc": PARK, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
     with open("docs/data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(today, len(allx), [(q["c"], q["current"]) for q in qual])
