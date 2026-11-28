@@ -12,6 +12,13 @@ SOURCES = {  # 공공데이터포털 파일데이터 번호
     "분당올림픽스포츠센터": "15118652",
 }
 EXTRA = {"종목정보": "15144839", "강좌설명": "15147992"}
+# 타 기관(대한장애인체육회) 파일데이터: 장애인스포츠강좌이용권 가맹점, 장애인전용체육시설
+KPC = {"가맹점": "15110791", "전용시설": "15071029"}
+# 센터 주소 기준 생활권(주소 문자열에 이 낱말이 모두 들어가면 같은 생활권)
+AREA = {"올림픽수영장": ["송파구"], "올림픽스포츠센터": ["송파구"],
+        "일산올림픽스포츠센터": ["고양시", "일산"], "분당올림픽스포츠센터": ["성남시", "분당구"]}
+SELF = {"올림픽수영장": "올림픽수영장", "올림픽스포츠센터": "올림픽공원스포츠센터",
+        "일산올림픽스포츠센터": "일산올림픽스포츠센터", "분당올림픽스포츠센터": "분당올림픽스포츠센터"}
 SIGNUP = {  # 센터별 강좌 안내 페이지 (데이터의 링크주소 칸이 비거나 공통 주소인 경우 사용)
     "올림픽수영장": "https://www.ksponco.or.kr/sports/",
     "올림픽스포츠센터": "https://www.ksponco.or.kr/sports/",
@@ -233,9 +240,32 @@ def main():
         desc.setdefault(c, {})[re.sub(r"\s", "", g(r, "강좌명"))] = {"t": g(r, "강좌설명"), "u": g(r, "링크주소")}
     src.append({"c": "강좌 설명(4곳 공통)", "pk": EXTRA["강좌설명"], "title": "강좌 설명", "rows": sum(len(v) for v in desc.values()),
                 "url": f"https://www.data.go.kr/data/{EXTRA['강좌설명']}/fileData.do"})
+    # 장애인 이용 안내: 센터의 바우처 가맹 여부와 같은 생활권의 공공·전용 시설
+    get = (lambda pk: open(f"{local}/{pk}_1.bin", "rb").read()) if local else (lambda pk: download(pk)[0])
+    vou, dedi = rows(get(KPC["가맹점"])), rows(get(KPC["전용시설"]))
+    dis = {}
+    for c, words in AREA.items():
+        mine = [r for r in vou if SELF[c].replace(" ", "") in g(r, "시설명").replace(" ", "") and words[0] in g(r, "주소")]
+        near = []
+        for r in dedi:  # 전용시설은 소재지가 시·구 이름
+            if any(w in g(r, "소재지") for w in words):
+                near.append({"n": g(r, "시설명"), "k": "장애인전용체육시설" + (" · 이용권 가맹" if g(r, "장애인스포츠강좌 바우처시설") == "Y" else ""),
+                             "t": g(r, "전화번호"), "a": g(r, "시_도") + " " + g(r, "소재지"), "h": g(r, "홈페이지")})
+        key = lambda n: re.sub(r"시립\)|\s", "", n)
+        seen = {key(x["n"]) for x in near}
+        for r in vou:
+            nm = g(r, "시설명")
+            if g(r, "시설구분") == "공공" and all(w in g(r, "주소") for w in words) and key(nm) not in seen and "테스트" not in nm \
+                    and SELF[c].replace(" ", "") not in nm.replace(" ", ""):
+                seen.add(key(nm))
+                near.append({"n": nm, "k": f"공공 · 이용권 가맹({g(r, '시설종목')})", "t": g(r, "전화"), "a": g(r, "주소"), "h": ""})
+        dis[c] = {"self": [g(r, "시설종목") for r in mine], "near": near[:8]}
+    for k, pk in KPC.items():
+        src.append({"c": f"대한장애인체육회 {('장애인스포츠강좌이용권 가맹점' if k == '가맹점' else '장애인전용체육시설')}", "pk": pk,
+                    "title": k, "rows": len(vou if k == "가맹점" else dedi), "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
     assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
     ym = target_month(today).strftime("%Y-%m")
-    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
+    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
     with open("docs/data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(today, len(allx), [(q["c"], q["current"]) for q in qual])

@@ -63,7 +63,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 <div class="panel">
 <div class="filters">
 <div><label for="who">나는</label><select id="who">
-<option value="">누구나(전체)</option><option value="성인">성인·직장인</option><option value="여성">여성·주부</option><option value="청소년">청소년</option><option value="어린이">어린이·유아(보호자)</option><option value="어르신">어르신</option></select></div>
+<option value="">누구나(전체)</option><option value="성인">성인·직장인</option><option value="여성">여성·주부</option><option value="청소년">청소년</option><option value="어린이">어린이·유아(보호자)</option><option value="어르신">어르신</option><option value="장애인">장애인(본인·보호자)</option></select></div>
 <div><label for="when">갈 수 있는 때</label><select id="when">
 <option value="">아무 때나</option><option value="dawn">평일 새벽(9시 전 시작)</option><option value="day">평일 낮(9~18시 시작)</option><option value="eve">평일 퇴근 후(18시 이후 시작)</option><option value="wkd">주말</option></select></div>
 <div><label for="sport">종목</label><select id="sport"><option value="">전체 종목</option></select></div>
@@ -74,6 +74,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 30px;font-size:12.5px;col
 <div><label>센터</label><div class="chips" id="centers"></div></div>
 </div>
 </div>
+<div class="panel" id="dispanel" hidden></div>
 <div class="kpis" id="fk" aria-live="polite"></div>
 <div class="sub" style="margin:0 0 8px">할인은 센터 공통 할인율을 일괄 적용한 값이며 종목별 할인 제외·중복 규정은 센터 안내를 따릅니다. 회당 단가 = 월 수강료(할인 적용) ÷ 그 달 수업일 수(확정 요일 기준, 관공서 공휴일·매월 둘째 일요일 정기휴관 제외). 싼 순서로 보여 줍니다.</div>
 <div class="cards" id="list"></div>
@@ -129,7 +130,8 @@ function render(){
   const dc=+$("#disc").value, who=$("#who").value, w=$("#when").value, sp=$("#sport").value, ym=$("#month").value, bud=+$("#budget").value;
   const cs=[...document.querySelectorAll("#centers input:checked")].map(i=>i.value);
   $("#bv").textContent=bud>=400000?"제한 없음":won(bud)+" 이하";
-  let L=items.filter(x=>inMonth(x,ym)&&cs.includes(x.c)&&(!who||x.g.includes(who))&&when(x,w)&&(!sp||x.s==sp)&&(bud>=400000||(x.p!=null&&x.p*(1-dc)<=bud)));
+  const dis=who=="장애인"; $("#dispanel").hidden=!dis; if(dis) disPanel(cs);
+  let L=items.filter(x=>inMonth(x,ym)&&cs.includes(x.c)&&(!who||dis||x.g.includes(who))&&when(x,w)&&(!sp||x.s==sp)&&(bud>=400000||(x.p!=null&&x.p*(1-dc)<=bud)));
   L.forEach(x=>{x.n_=monthDays(ym,x.d); x.pp=x.p==null?null:Math.round(x.p*(1-dc)/10)*10; x.u_=x.pp&&x.n_?Math.round(x.pp/x.n_):null;});
   L.sort((a,b)=>(a.u_??1e9)-(b.u_??1e9));
   const cap=L.reduce((s,x)=>s+(x.cap||0),0), us=L.map(x=>x.u_).filter(Boolean);
@@ -137,7 +139,7 @@ function render(){
   $("#list").innerHTML=L.slice(0,shown).map(x=>`<div class="card"><div class="top"><span class="nm">${esc(x.n)}</span><span class="pr">${x.u_?"회당 "+won(x.u_):""}</span></div>
    <div class="meta">${x.c} · ${esc(x.s)} · ${x.d.map(d=>W[d]).join("")}${x.o.length?"("+x.o.map(d=>W[d]).join("")+")":""} ${hhmm(x.t0)}~${hhmm(x.t1)}${x.slots?` · 개인레슨 ${x.slots}개 시간대`:""}</div>
    <div class="meta">월 ${dc&&x.p?`<s>${won(x.p)}</s> ${won(x.pp)}`:won(x.p)} · ${ym.slice(5)}월 수업 ${x.n_}회 · 정원 ${x.cap??"-"}명</div>
-   <div>${x.g.map(g=>`<span class="tag">${g}</span>`).join("")}${x.o.length?`<span class="tag w">괄호 요일은 횟수에서 뺌</span>`:""}${x.a<"2025"?`<span class="tag w">${x.a.slice(0,7)}부터 같은 조건으로 등록</span>`:""}${x.t1-x.t0>180?`<span class="tag">종일 자유이용</span>`:""}</div>
+   <div>${x.g.map(g=>`<span class="tag">${g}</span>`).join("")}${x.o.length?`<span class="tag w">괄호 요일은 횟수에서 뺌</span>`:""}${$("#who").value=="장애인"&&((D.dis||{})[x.c]?.self||[]).some(t=>x.s.includes(t))?`<span class="tag">장애인스포츠강좌이용권 가맹 종목</span>`:""}${x.a<"2025"?`<span class="tag w">${x.a.slice(0,7)}부터 같은 조건으로 등록</span>`:""}${x.t1-x.t0>180?`<span class="tag">종일 자유이용</span>`:""}</div>
    ${desc(x)?`<details class="meta"><summary>이 종목은?</summary>${esc(desc(x))}</details>`:""}
    <div class="meta"><a href="${esc(x.u)}" target="_blank" rel="noopener">센터 안내·신청</a> · <a href="#" data-ics="${items.indexOf(x)}">다음 등록일 알림(달력)</a></div></div>`).join("")||`<div class="card">조건에 맞는 강좌가 없습니다. 이 조건이 바로 <b>문턱</b>입니다. 「누구에게 닫혀 있나」에서 다른 센터와 비교해 보세요.</div>`;
   $("#more").hidden=L.length<=shown;
@@ -155,6 +157,11 @@ function ics(x){
     `URL:${x.u}`,"BEGIN:VALARM","TRIGGER:-PT15H","ACTION:DISPLAY","DESCRIPTION:강좌 등록일","END:VALARM","END:VEVENT"].join("\r\n");}).join("\r\n");
   const blob=new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//sports-class-map//KO\r\n${body}\r\nEND:VCALENDAR\r\n`],{type:"text/calendar"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="강좌등록일.ics"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+function disPanel(cs){
+  const K=D.dis||{};
+  $("#dispanel").innerHTML=`<h3>장애인 이용 안내</h3><p class="note" style="margin-top:0">강좌정보 데이터에는 장애인 대상으로 표시된 강좌가 없습니다. 아래 목록은 모든 강좌를 장애인 할인(50%)을 적용한 금액으로 보여 줍니다(할인 칸에서 바꿀 수 있음). 장애인스포츠강좌이용권 가맹 여부와 가까운 시설은 대한장애인체육회 공공데이터(가맹점 현황 2023-11-16, 전용체육시설 2022-10-23 기준)에서 가져왔습니다.</p>`+
+   cs.map(c=>{const v=K[c]||{self:[],near:[]};return `<div class="find${v.self.length?"":" w"}"><b>${c}</b>: ${v.self.length?`장애인스포츠강좌이용권 가맹 등록(${v.self.join("·")})`:"장애인스포츠강좌이용권 가맹점 목록에 없음"}
+   ${v.near.length?`<div class="meta">같은 생활권의 장애인 이용 시설: ${v.near.map(x=>`${esc(x.n)}<span class="tag">${esc(x.k)}</span>${x.t?` ☎ ${esc(x.t)}`:""}`).join(" · ")}</div>`:""}</div>`}).join("");}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 function heat(){
@@ -179,6 +186,8 @@ function gap(){
   // 자동 문장: 데이터에서 바로 계산
   const F=[], cnt=g=>L.filter(x=>x.g.includes(g)).length;
   F.push([cnt("장애인")==0,`장애인·재활 대상으로 표시된 강좌: <b>${cnt("장애인")}개</b> (전체 ${L.length.toLocaleString()}개 중). 실제로 없는지, 데이터에 표시만 없는지는 공개 데이터로 알 수 없습니다.`]);
+  {const K=D.dis||{}, on=Object.keys(K).filter(c=>K[c].self.length);
+   F.push([false,`장애인스포츠강좌이용권 가맹점 현황(대한장애인체육회)에 가맹 시설로 올라 있는 곳: <b>${on.map(c=>`${c}(${K[c].self.join("·")})`).join(", ")||"없음"}</b>. 강좌정보 데이터에는 이 정보가 없어, 어떤 강좌에 이용권을 쓸 수 있는지는 알 수 없습니다.`]);}
   F.push([true,`어르신 대상 강좌 <b>${cnt("어르신")}개</b>, 어린이·유아 대상 <b>${cnt("어린이")}개</b>, 성인 대상 <b>${cnt("성인")}개</b>.`]);
   ["어린이","여성"].forEach(g=>{const X=L.filter(x=>x.g.includes(g)&&x.d.some(d=>d>=5)), cs=[...new Set(X.map(x=>x.c))];
     F.push([cs.length<2,`주말에 열리는 ${g} 강좌: <b>${X.length}개</b>${cs.length?` — ${cs.join("·")}에만 있음`:" — 4곳 모두 없음"}. 평일에 시간을 내기 어려운 ${g=="어린이"?"맞벌이 가정":"직장 여성"}에게는 이것이 문턱입니다.`]);});
@@ -191,11 +200,12 @@ function gap(){
 }
 
 function dataTab(){
-  $("#st").innerHTML="<tr><th>데이터</th><th>공공데이터포털 번호</th><th>원본 행 수</th><th>이번 달 유효 강좌</th></tr>"+D.src.map(s=>{const q=D.q.find(q=>q.c==s.c);return `<tr><td>${s.c}${q?" 강좌정보":""}</td><td><a href="${s.url}" target="_blank" rel="noopener">${s.pk}</a></td><td>${s.rows.toLocaleString()}</td><td>${q?q.current.toLocaleString():"설명 연결"}</td></tr>`}).join("");
+  $("#st").innerHTML="<tr><th>데이터</th><th>공공데이터포털 번호</th><th>원본 행 수</th><th>이번 달 유효 강좌</th></tr>"+D.src.map(s=>{const q=D.q.find(q=>q.c==s.c);return `<tr><td>${s.c}${q?" 강좌정보":""}</td><td><a href="${s.url}" target="_blank" rel="noopener">${s.pk}</a></td><td>${s.rows.toLocaleString()}</td><td>${q?q.current.toLocaleString():"연결 데이터"}</td></tr>`}).join("");
   $("#qt").innerHTML="<tr><th>센터</th><th>칸 이름(요일·대상·금액)</th><th>종료일 9999 행</th><th>대상 칸 빈 행</th><th>금액 빈 행</th><th>강좌명에만 「폐강」 표시</th></tr>"+D.q.map(q=>{const k=q.cols.filter(c=>/요일|강습반|수강대상|금액/.test(c)).join(" · ");return `<tr><td>${q.c}</td><td>${k}</td><td>${q.open_end.toLocaleString()}</td><td>${q.no_target.toLocaleString()}</td><td>${q.no_price.toLocaleString()}</td><td>${(q.closed||0).toLocaleString()}</td></tr>`}).join("");
   $("#prop").innerHTML=[
    "강좌별 <b>잔여 인원</b>: 센터 홈페이지 실시간 등록현황에는 있지만 공공데이터로는 열려 있지 않아, 정원만으로는 실제로 들어갈 수 있는지 알 수 없습니다.",
    "<b>대상 코드 표준화</b>(어르신·장애인·유아 등): 센터마다 대상 칸 이름과 값이 다르고, 올림픽스포츠센터는 대상 칸 대부분이 비어 있습니다.",
+   "<b>강좌별 장애인스포츠강좌이용권 사용 가능 여부</b>: 대한장애인체육회 가맹점 현황에는 센터 단위(종목 1개)로만 올라 있어, 강좌정보 데이터에 이용권 사용 가능 칸이 있으면 장애인이 바로 고를 수 있습니다.",
    "<b>강좌별 할인 적용 가능 여부</b>: 할인율은 이용안내에 있지만 강좌마다 적용되는지·중복 규정이 데이터에 없어, 이 페이지는 센터 공통 할인율을 일괄 적용해 보여 줍니다.",
    "<b>4개 센터 공통 칸 구조</b>: 같은 내용이 요일/수강요일, 강좌금액/수강금액/금액처럼 다른 이름으로 공개됩니다.",
    "<b>강좌 상태 칸(운영·폐강·마감)</b>: 폐강 여부가 강좌명 앞에 「폐강」이라고 적혀 있을 뿐이라, 이 페이지는 강좌명 낱말로 걸러 냅니다.",
@@ -211,6 +221,7 @@ fetch("data.json").then(r=>r.json()).then(d=>{D=d; items=d.items;
   for(const id of ["#sport","#hs"]) $(id).innerHTML+=sp.map(s=>`<option>${esc(s)}</option>`).join("");
   $("#centers").innerHTML=d.q.map(s=>`<label><input type="checkbox" value="${s.c}" checked>${s.c.replace("올림픽스포츠센터","").replace("올림픽","올림픽")||s.c}</label>`).join("");
   $("#hc").innerHTML+=d.q.map(s=>`<option>${s.c}</option>`).join("");
+  $("#who").addEventListener("input",()=>{ if($("#who").value=="장애인"&&$("#disc").value=="0") $("#disc").selectedIndex=1; });
   document.querySelectorAll("#find select,#find input").forEach(e=>e.addEventListener("input",()=>{shown=30;render();}));
   $("#more").onclick=()=>{shown+=30;render();};
   $("#list").addEventListener("click",e=>{const i=e.target.dataset.ics; if(i!=null){e.preventDefault(); ics(items[+i]);}});
