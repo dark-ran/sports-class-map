@@ -11,7 +11,8 @@ SOURCES = {  # 공공데이터포털 파일데이터 번호
     "일산올림픽스포츠센터": "15114776",
     "분당올림픽스포츠센터": "15118652",
 }
-EXTRA = {"종목정보": "15144839", "강좌설명": "15147992"}
+EXTRA = {"종목정보": "15144839", "강좌설명": "15147992", "주차혼잡": "15164156", "월별주차": "15131671"}
+PARK = ["올림픽수영장", "올림픽스포츠센터"]  # 올림픽공원 안 센터
 # 타 기관(대한장애인체육회) 파일데이터: 장애인스포츠강좌이용권 가맹점, 장애인전용체육시설
 KPC = {"가맹점": "15110791", "전용시설": "15071029"}
 # 센터 주소 기준 생활권(주소 문자열에 이 낱말이 모두 들어가면 같은 생활권)
@@ -265,6 +266,31 @@ def main():
         desc.setdefault(c, {})[re.sub(r"\s", "", g(r, "강좌명"))] = {"t": g(r, "강좌설명"), "u": g(r, "링크주소")}
     src.append({"c": "강좌 설명(4곳 공통)", "pk": EXTRA["강좌설명"], "title": "강좌 설명", "rows": sum(len(v) for v in desc.values()),
                 "url": f"https://www.data.go.kr/data/{EXTRA['강좌설명']}/fileData.do"})
+    # 올림픽공원 주차장 혼잡도(15164156): 혼잡·만차 기록을 요일×시각으로 센다. 월별주차현황(15131671): 달별 평년 대비
+    if local:
+        pb, mb = open(f"{local}/{EXTRA['주차혼잡']}_1.bin", "rb").read(), open(f"{local}/{EXTRA['월별주차']}_1.bin", "rb").read()
+    else:
+        pb, mb = download(EXTRA["주차혼잡"])[0], download(EXTRA["월별주차"])[0]
+    prow = rows(pb); grid = [[0] * 24 for _ in range(7)]; dates = []
+    for r in prow:
+        try:
+            dday = dt.date.fromisoformat(g(r, "등록일")); hh = int(g(r, "등록시간")[:2])
+        except ValueError:
+            continue
+        dates.append(dday)
+        if g(r, "혼잡도") in ("혼잡", "만차"):
+            grid[dday.weekday()][hh] += 1
+    mrow = [r for r in rows(mb) if g(r, "주차장소") == "올림픽공원"]
+    bym = {}
+    for r in mrow:
+        bym.setdefault(int(re.sub(r"\D", "", g(r, "월"))), []).append(int(g(r, "주차대수") or 0))
+    allavg = sum(sum(v) for v in bym.values()) / max(1, sum(len(v) for v in bym.values()))
+    park = {"grid": grid, "n": sum(map(sum, grid)), "rows": len(prow), "from": min(dates).isoformat(), "to": max(dates).isoformat(),
+            "month": {m: round(sum(v) / len(v)) for m, v in bym.items()}, "avg": round(allavg),
+            "years": sorted({g(r, "연도") for r in mrow})}
+    for k, pk, n in (("주차혼잡", EXTRA["주차혼잡"], len(prow)), ("월별주차", EXTRA["월별주차"], len(rows(mb)))):
+        src.append({"c": "올림픽공원 " + ("주차장 혼잡도" if k == "주차혼잡" else "월별 주차현황"), "pk": pk, "title": k, "rows": n,
+                    "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
     # 장애인 이용 안내: 센터의 바우처 가맹 여부와 같은 생활권의 공공·전용 시설
     get = (lambda pk: open(f"{local}/{pk}_1.bin", "rb").read()) if local else (lambda pk: download(pk)[0])
     vou, dedi = rows(get(KPC["가맹점"])), rows(get(KPC["전용시설"]))
@@ -290,7 +316,7 @@ def main():
                     "title": k, "rows": len(vou if k == "가맹점" else dedi), "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
     assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
     ym = target_month(today).strftime("%Y-%m")
-    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
+    data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "park": park, "parkc": PARK, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
     with open("docs/data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(today, len(allx), [(q["c"], q["current"]) for q in qual])
