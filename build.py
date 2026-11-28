@@ -89,7 +89,7 @@ def groups(target, name):
     """대상 칸과 강좌명에서 이용자 묶음을 뽑는다(여러 개 가능)."""
     s = f"{target} {name}"
     out = set()
-    if re.search(r"실버|어르신|시니어|노인|경로", s): out.add("어르신")
+    if re.search(r"실버|어르신|시니어|노인|경로|효도|6[05]세 ?이상", s): out.add("어르신")
     if re.search(r"어린이|유아|유치|쥬니어|주니어|키즈|초등|아동", s): out.add("어린이")
     if "청소년" in s: out.add("청소년")
     if re.search(r"여성|주부|여자|\(여\)", s): out.add("여성")
