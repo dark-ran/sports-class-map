@@ -316,6 +316,11 @@ def main():
                     "title": k, "rows": len(vou if k == "가맹점" else dedi), "url": f"https://www.data.go.kr/data/{pk}/fileData.do"})
     assert len(allx) > 200, f"현재 강좌가 너무 적다({len(allx)}) — 원본 형식이 바뀌었는지 확인"
     ym = target_month(today).strftime("%Y-%m")
+    try:  # 원본 형식이 바뀌어 강좌가 크게 줄면 공개하지 않는다(직전 갱신의 절반 미만)
+        prev = len(json.load(open("docs/data.json", encoding="utf-8"))["items"])
+    except (OSError, ValueError, KeyError):
+        prev = 0
+    assert len(allx) >= prev / 2, f"유효 강좌가 직전 {prev}개의 절반 미만({len(allx)}) — 원본 형식 변경 확인"
     data = {"built": today.isoformat(), "ym": ym, "desc": desc, "dis": dis, "park": park, "parkc": PARK, "hol": holidays([ym]), "src": src, "q": qual, "items": allx}
     with open("docs/data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
